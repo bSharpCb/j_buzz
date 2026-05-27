@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Buzzer Reaction Tester</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --fg: #e8e8ea;
+    --muted: #8b8d94;
+    --panel: #16181d;
+    --blue: #1e90ff;
+    --blue-glow: #1e90ff;
+    --red: #ff3b30;
+    --green: #34c759;
+    --amber: #ffcc00;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body {
+    display: flex; flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    padding: 16px 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #222;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: 0.3px; }
+  #conn {
+    font-size: 13px; color: var(--muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  #conn .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+  }
+  #conn.connected .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  #conn.connected { color: var(--fg); }
+
+  main {
+    flex: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 32px;
+    padding: 24px;
+  }
+
+  .light {
+    width: min(60vmin, 360px);
+    height: min(60vmin, 360px);
+    border-radius: 50%;
+    background: #1a1c22;
+    border: 2px solid #2a2d35;
+    transition: background 60ms ease, box-shadow 60ms ease, border-color 60ms ease;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(20px, 4vw, 28px);
+    color: var(--muted);
+    text-align: center;
+    padding: 24px;
+  }
+  .light.go {
+    background: var(--blue);
+    border-color: #66b3ff;
+    box-shadow: 0 0 80px var(--blue-glow), 0 0 160px var(--blue-glow);
+    color: white;
+  }
+  .light.early {
+    background: var(--red);
+    border-color: #ff7a73;
+    color: white;
+  }
+  .light.result {
+    background: #1a1c22;
+    color: var(--fg);
+    flex-direction: column;
+    gap: 8px;
+  }
+  .light .big { font-size: clamp(48px, 12vw, 96px); font-weight: 700; letter-spacing: -2px; }
+  .light .sub { font-size: clamp(14px, 2vw, 16px); color: var(--muted); }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(110px, 1fr));
+    gap: 12px;
+    width: min(60vmin, 360px);
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid #222;
+    border-radius: 12px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .stat .label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px;
+    color: var(--muted); margin-bottom: 4px;
+  }
+  .stat .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat .value.dim { color: var(--muted); }
+
+  footer {
+    padding: 14px 20px;
+    border-top: 1px solid #222;
+    font-size: 12px; color: var(--muted);
+    text-align: center;
+  }
+  kbd {
+    background: #222; color: var(--fg);
+    border: 1px solid #333; border-bottom-width: 2px;
+    border-radius: 4px; padding: 1px 6px; font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Buzzer Reaction Tester</h1>
+    <div id="conn"><span class="dot"></span><span id="conn-text">No gamepad detected</span></div>
+  </header>
+
+  <main>
+    <div id="light" class="light">Press the buzzer to start</div>
+    <div class="stats">
+      <div class="stat"><div class="label">Last</div><div id="stat-last" class="value dim">—</div></div>
+      <div class="stat"><div class="label">Best</div><div id="stat-best" class="value dim">—</div></div>
+      <div class="stat"><div class="label">Avg (last 5)</div><div id="stat-avg" class="value dim">—</div></div>
+    </div>
+  </main>
+
+  <footer>
+    Press the buzzer or <kbd>Space</kbd> to start a round and to react. Early presses get a 1s penalty.
+  </footer>
+
+<script>
+(() => {
+  const lightEl = document.getElementById('light');
+  const statLast = document.getElementById('stat-last');
+  const statBest = document.getElementById('stat-best');
+  const statAvg = document.getElementById('stat-avg');
+  const connEl = document.getElementById('conn');
+  const connText = document.getElementById('conn-text');
+
+  const STATE = { IDLE: 'idle', ARMED: 'armed', WAITING: 'waiting', GO: 'go', RESULT: 'result', PENALTY: 'penalty' };
+  let state = STATE.IDLE;
+  let goTimer = null;
+  let goAt = 0;
+  let best = null;
+  const history = [];
+
+  function setLight(cls, html) {
+    lightEl.className = 'light' + (cls ? ' ' + cls : '');
+    lightEl.innerHTML = html;
+  }
+
+  function fmtMs(n) { return Math.round(n) + ' ms'; }
+
+  function updateStats(lastMs) {
+    if (lastMs != null) {
+      history.push(lastMs);
+      statLast.textContent = fmtMs(lastMs);
+      statLast.classList.remove('dim');
+      if (best == null || lastMs < best) best = lastMs;
+      statBest.textContent = fmtMs(best);
+      statBest.classList.remove('dim');
+      if (history.length >= 5) {
+        const last5 = history.slice(-5);
+        const avg = last5.reduce((a, b) => a + b, 0) / 5;
+        statAvg.textContent = fmtMs(avg);
+        statAvg.classList.remove('dim');
+      }
+    }
+  }
+
+  function startRound() {
+    if (state !== STATE.IDLE && state !== STATE.RESULT) return;
+    state = STATE.WAITING;
+    setLight('', 'Wait for blue&hellip;');
+    const delay = 1000 + Math.random() * 4000;
+    goTimer = setTimeout(() => {
+      state = STATE.GO;
+      goAt = performance.now();
+      setLight('go', 'PRESS!');
+    }, delay);
+  }
+
+  function handlePress() {
+    if (state === STATE.IDLE || state === STATE.RESULT) {
+      startRound();
+      return;
+    }
+    if (state === STATE.WAITING) {
+      // early press
+      clearTimeout(goTimer);
+      state = STATE.PENALTY;
+      setLight('early', 'Too early!<br><span style="font-size:0.6em;opacity:0.85">1s penalty</span>');
+      setTimeout(() => {
+        state = STATE.IDLE;
+        setLight('', 'Press the buzzer to start');
+      }, 1000);
+      return;
+    }
+    if (state === STATE.GO) {
+      const ms = performance.now() - goAt;
+      state = STATE.RESULT;
+      setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press again to retry</div>`);
+      updateStats(ms);
+      return;
+    }
+    // PENALTY: ignore
+  }
+
+  // Keyboard handler — accepts any key (covers buzzers that enumerate as a keyboard).
+  // Ignores modifier-key combos so browser shortcuts still work.
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    handlePress();
+  });
+
+  // Gamepad polling
+  const buttonState = new Map(); // gamepad index -> array of prev pressed booleans
+  function pollGamepads() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let anyConnected = false;
+    let connectedName = '';
+    for (const pad of pads) {
+      if (!pad) continue;
+      anyConnected = true;
+      connectedName = pad.id;
+      const prev = buttonState.get(pad.index) || [];
+      for (let i = 0; i < pad.buttons.length; i++) {
+        const pressed = pad.buttons[i].pressed;
+        const was = prev[i] || false;
+        if (pressed && !was) {
+          handlePress();
+        }
+        prev[i] = pressed;
+      }
+      buttonState.set(pad.index, prev);
+    }
+    if (anyConnected) {
+      connEl.classList.add('connected');
+      connText.textContent = connectedName ? truncate(connectedName, 50) : 'Gamepad connected';
+    } else {
+      connEl.classList.remove('connected');
+      connText.textContent = 'No gamepad detected — press a button to wake it';
+    }
+    requestAnimationFrame(pollGamepads);
+  }
+  function truncate(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+  window.addEventListener('gamepadconnected', () => { /* polling handles UI */ });
+  window.addEventListener('gamepaddisconnected', (e) => { buttonState.delete(e.gamepad.index); });
+
+  requestAnimationFrame(pollGamepads);
+})();
+</script>
+</body>
+</html>
