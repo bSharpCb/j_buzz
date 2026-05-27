@@ -118,6 +118,35 @@
     border-radius: 4px; padding: 1px 6px; font-size: 11px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
+
+  .clue-panel {
+    position: relative;
+    width: min(80vmin, 700px);
+    min-height: 140px;
+    padding: 64px 24px 16px;
+    font-size: clamp(18px, 2.6vw, 26px);
+    line-height: 1.6;
+    text-align: center;
+    color: var(--fg);
+  }
+  .clue-panel.hidden { visibility: hidden; }
+  .syl {
+    display: inline-block;
+    transition: color 140ms ease;
+  }
+  .syl.hit { color: var(--blue); }
+  .ball {
+    position: absolute;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.55);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    display: none;
+    will-change: left, top;
+  }
+  .ball.active { display: block; }
 </style>
 </head>
 <body>
@@ -127,6 +156,10 @@
   </header>
 
   <main>
+    <div id="clue" class="clue-panel hidden">
+      <div id="ball" class="ball"></div>
+      <div id="clue-text"></div>
+    </div>
     <div id="light" class="light">Press the buzzer to start</div>
     <div class="stats">
       <div class="stat"><div class="label">Last</div><div id="stat-last" class="value dim">—</div></div>
@@ -147,13 +180,55 @@
   const statAvg = document.getElementById('stat-avg');
   const connEl = document.getElementById('conn');
   const connText = document.getElementById('conn-text');
+  const cluePanel = document.getElementById('clue');
+  const clueText = document.getElementById('clue-text');
+  const ballEl = document.getElementById('ball');
 
-  const STATE = { IDLE: 'idle', ARMED: 'armed', WAITING: 'waiting', GO: 'go', RESULT: 'result', PENALTY: 'penalty' };
+  const TEST_CLUE = {
+    text: "Crema is the thin layer of foam found on this concentrated caffeinated product",
+    syllables: [
+      { text: "Cre",   ms: 240, wordStart: true },
+      { text: "ma",    ms: 220 },
+      { text: "is",    ms: 200, wordStart: true },
+      { text: "the",   ms: 150, wordStart: true },
+      { text: "thin",  ms: 260, wordStart: true },
+      { text: "lay",   ms: 220, wordStart: true },
+      { text: "er",    ms: 200 },
+      { text: "of",    ms: 160, wordStart: true },
+      { text: "foam",  ms: 300, wordStart: true },
+      { text: "found", ms: 280, wordStart: true },
+      { text: "on",    ms: 160, wordStart: true },
+      { text: "this",  ms: 220, wordStart: true },
+      { text: "con",   ms: 200, wordStart: true },
+      { text: "cen",   ms: 200 },
+      { text: "tra",   ms: 200 },
+      { text: "ted",   ms: 260 },
+      { text: "caf",   ms: 220, wordStart: true },
+      { text: "fein",  ms: 240 },
+      { text: "a",     ms: 180 },
+      { text: "ted",   ms: 260 },
+      { text: "prod",  ms: 280, wordStart: true },
+      { text: "uct",   ms: 380 },
+    ],
+  };
+
+  const STATE = { IDLE: 'idle', READING: 'reading', ARMED: 'armed', GO: 'go', RESULT: 'result', PENALTY: 'penalty' };
   let state = STATE.IDLE;
-  let goTimer = null;
   let goAt = 0;
   let best = null;
   const history = [];
+
+  // Reading/animation state
+  let currentClue = null;
+  let sylSpans = [];          // <span> elements per syllable
+  let targets = [];           // [{x, y}, ...] in panel-local coords
+  let segmentIndex = 0;       // which syllable we're traveling TO
+  let segmentStart = 0;       // performance.now() when this hop began
+  let rafId = null;
+  let armedTimer = null;
+
+  const BOUNCE_HEIGHT = 28;
+  const BALL_REST_OFFSET = 4; // px above syllable top when "landed"
 
   function setLight(cls, html) {
     lightEl.className = 'light' + (cls ? ' ' + cls : '');
@@ -179,16 +254,105 @@
     }
   }
 
+  function renderClue(clue) {
+    clueText.innerHTML = '';
+    sylSpans = [];
+    clue.syllables.forEach((syl, i) => {
+      if (i > 0 && syl.wordStart) {
+        clueText.appendChild(document.createTextNode(' '));
+      }
+      const span = document.createElement('span');
+      span.className = 'syl';
+      span.textContent = syl.text;
+      clueText.appendChild(span);
+      sylSpans.push(span);
+    });
+  }
+
+  function measureTargets() {
+    const panelRect = cluePanel.getBoundingClientRect();
+    targets = sylSpans.map(span => {
+      const r = span.getBoundingClientRect();
+      return {
+        x: r.left + r.width / 2 - panelRect.left,
+        y: r.top - panelRect.top - BALL_REST_OFFSET,
+      };
+    });
+  }
+
+  function clearHits() {
+    sylSpans.forEach(s => s.classList.remove('hit'));
+  }
+
+  function ballStartPos() {
+    if (targets.length === 0) return { x: 0, y: 0 };
+    return { x: Math.max(0, targets[0].x - 60), y: targets[0].y };
+  }
+
+  function tickBall(now) {
+    if (state !== STATE.READING) return;
+    if (segmentIndex >= targets.length) return;
+
+    const duration = currentClue.syllables[segmentIndex].ms;
+    const elapsed = now - segmentStart;
+    const t = Math.min(1, elapsed / duration);
+
+    const start = segmentIndex === 0 ? ballStartPos() : targets[segmentIndex - 1];
+    const end = targets[segmentIndex];
+
+    const x = start.x + (end.x - start.x) * t;
+    const y = end.y - BOUNCE_HEIGHT * Math.sin(Math.PI * t);
+
+    ballEl.style.left = x + 'px';
+    ballEl.style.top = y + 'px';
+
+    if (t >= 1) {
+      sylSpans[segmentIndex].classList.add('hit');
+      segmentIndex++;
+      if (segmentIndex >= targets.length) {
+        // Ball landed on the final syllable -> ARMED -> GO after random gap
+        state = STATE.ARMED;
+        const delay = 100 + Math.random() * 200;
+        armedTimer = setTimeout(() => {
+          if (state !== STATE.ARMED) return;
+          state = STATE.GO;
+          goAt = performance.now();
+          setLight('go', 'PRESS!');
+        }, delay);
+        return;
+      }
+      segmentStart = now;
+    }
+    rafId = requestAnimationFrame(tickBall);
+  }
+
+  function endRoundCleanup() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
+    ballEl.classList.remove('active');
+  }
+
   function startRound() {
     if (state !== STATE.IDLE && state !== STATE.RESULT) return;
-    state = STATE.WAITING;
-    setLight('', 'Wait for blue&hellip;');
-    const delay = 1000 + Math.random() * 4000;
-    goTimer = setTimeout(() => {
-      state = STATE.GO;
-      goAt = performance.now();
-      setLight('go', 'PRESS!');
-    }, delay);
+    currentClue = TEST_CLUE;
+    renderClue(currentClue);
+    clearHits();
+    cluePanel.classList.remove('hidden');
+    setLight('', '');
+
+    // One frame for layout, then measure and start
+    requestAnimationFrame(() => {
+      measureTargets();
+      const sp = ballStartPos();
+      ballEl.style.left = sp.x + 'px';
+      ballEl.style.top = sp.y + 'px';
+      ballEl.classList.add('active');
+
+      segmentIndex = 0;
+      segmentStart = performance.now();
+      state = STATE.READING;
+      rafId = requestAnimationFrame(tickBall);
+    });
   }
 
   function handlePress() {
@@ -196,10 +360,10 @@
       startRound();
       return;
     }
-    if (state === STATE.WAITING) {
-      // early press
-      clearTimeout(goTimer);
+    if (state === STATE.READING || state === STATE.ARMED) {
+      endRoundCleanup();
       state = STATE.PENALTY;
+      cluePanel.classList.add('hidden');
       setLight('early', 'Too early!<br><span style="font-size:0.6em;opacity:0.85">1s penalty</span>');
       setTimeout(() => {
         state = STATE.IDLE;
@@ -210,12 +374,21 @@
     if (state === STATE.GO) {
       const ms = performance.now() - goAt;
       state = STATE.RESULT;
+      endRoundCleanup();
+      cluePanel.classList.add('hidden');
       setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press again to retry</div>`);
       updateStats(ms);
       return;
     }
     // PENALTY: ignore
   }
+
+  // Recompute syllable positions if the window resizes mid-read.
+  window.addEventListener('resize', () => {
+    if (state === STATE.READING || state === STATE.ARMED) {
+      measureTargets();
+    }
+  });
 
   // Keyboard handler — accepts any key (covers buzzers that enumerate as a keyboard).
   // Ignores modifier-key combos so browser shortcuts still work.
