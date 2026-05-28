@@ -83,8 +83,34 @@
     flex-direction: column;
     gap: 8px;
   }
+  .light.category {
+    background: #060840;
+    border-color: #2233bb;
+    color: #fff;
+    font-size: clamp(16px, 3.5vw, 26px);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.6);
+    flex-direction: column;
+    gap: 10px;
+  }
+  .category-label {
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.45);
+  }
   .light .big { font-size: clamp(48px, 12vw, 96px); font-weight: 700; letter-spacing: -2px; }
   .light .sub { font-size: clamp(14px, 2vw, 16px); color: var(--muted); }
+  .light .milestone {
+    font-size: 13px;
+    color: var(--amber);
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    margin-top: 4px;
+  }
 
   .stats {
     display: grid;
@@ -105,6 +131,44 @@
   }
   .stat .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat .value.dim { color: var(--muted); }
+
+  .answer-area {
+    width: min(60vmin, 360px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .answer-area.hidden { display: none; }
+
+  .show-answer-btn {
+    width: 100%;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid #2e3038;
+    border-radius: 8px;
+    padding: 11px 24px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: color 150ms, border-color 150ms;
+    font-family: inherit;
+  }
+  .show-answer-btn:hover {
+    color: var(--fg);
+    border-color: #555;
+  }
+
+  .answer-revealed {
+    font-size: clamp(18px, 3vw, 22px);
+    font-weight: 700;
+    color: var(--amber);
+    text-align: center;
+    letter-spacing: 0.3px;
+  }
+  .answer-revealed.hidden { display: none; }
 
   footer {
     padding: 14px 20px;
@@ -161,6 +225,10 @@
       <div id="clue-text"></div>
     </div>
     <div id="light" class="light">Press the buzzer to start</div>
+    <div id="answer-area" class="answer-area hidden">
+      <button id="show-answer-btn" class="show-answer-btn">Show Answer</button>
+      <div id="answer-revealed" class="answer-revealed hidden"></div>
+    </div>
     <div class="stats">
       <div class="stat"><div class="label">Last</div><div id="stat-last" class="value dim">—</div></div>
       <div class="stat"><div class="label">Best</div><div id="stat-best" class="value dim">—</div></div>
@@ -169,9 +237,10 @@
   </main>
 
   <footer>
-    Press the buzzer or <kbd>Space</kbd> to start a round and to react. Early presses get a 1s penalty.
+    Press the buzzer or <kbd>Space</kbd> to start &amp; react. Press during reading = 1s early penalty.
   </footer>
 
+<script src="clues.js"></script>
 <script>
 (() => {
   const lightEl = document.getElementById('light');
@@ -183,76 +252,105 @@
   const cluePanel = document.getElementById('clue');
   const clueText = document.getElementById('clue-text');
   const ballEl = document.getElementById('ball');
+  const answerArea = document.getElementById('answer-area');
+  const showAnswerBtn = document.getElementById('show-answer-btn');
+  const answerRevealed = document.getElementById('answer-revealed');
 
-  const TEST_CLUE = {
-    text: "Crema is the thin layer of foam found on this concentrated caffeinated product",
-    syllables: [
-      { text: "Cre",   ms: 240, wordStart: true },
-      { text: "ma",    ms: 220 },
-      { text: "is",    ms: 200, wordStart: true },
-      { text: "the",   ms: 150, wordStart: true },
-      { text: "thin",  ms: 260, wordStart: true },
-      { text: "lay",   ms: 220, wordStart: true },
-      { text: "er",    ms: 200 },
-      { text: "of",    ms: 160, wordStart: true },
-      { text: "foam",  ms: 300, wordStart: true },
-      { text: "found", ms: 280, wordStart: true },
-      { text: "on",    ms: 160, wordStart: true },
-      { text: "this",  ms: 220, wordStart: true },
-      { text: "con",   ms: 200, wordStart: true },
-      { text: "cen",   ms: 200 },
-      { text: "tra",   ms: 200 },
-      { text: "ted",   ms: 260 },
-      { text: "caf",   ms: 220, wordStart: true },
-      { text: "fein",  ms: 240 },
-      { text: "a",     ms: 180 },
-      { text: "ted",   ms: 260 },
-      { text: "prod",  ms: 280, wordStart: true },
-      { text: "uct",   ms: 380 },
-    ],
+  const STATE = {
+    IDLE: 'idle',
+    CATEGORY: 'category',
+    READING: 'reading',
+    ARMED: 'armed',
+    GO: 'go',
+    RESULT: 'result',
+    PENALTY: 'penalty',
   };
-
-  const STATE = { IDLE: 'idle', READING: 'reading', ARMED: 'armed', GO: 'go', RESULT: 'result', PENALTY: 'penalty' };
   let state = STATE.IDLE;
   let goAt = 0;
   let best = null;
   const history = [];
+  let clueCount = 0;
 
-  // Reading/animation state
   let currentClue = null;
-  let sylSpans = [];          // <span> elements per syllable
-  let targets = [];           // [{x, y}, ...] in panel-local coords
-  let segmentIndex = 0;       // which syllable we're traveling TO
-  let segmentStart = 0;       // performance.now() when this hop began
+  let sylSpans = [];
+  let targets = [];
+  let segmentIndex = 0;
+  let segmentStart = 0;
   let rafId = null;
   let armedTimer = null;
+  let categoryTimer = null;
 
   const BOUNCE_HEIGHT = 28;
-  const BALL_REST_OFFSET = 4; // px above syllable top when "landed"
+  const BALL_REST_OFFSET = 4;
+  const MS_PER_SYL = 220;
+  const CATEGORY_DISPLAY_MS = 3000;
+
+  // --- Clue selection ---
+
+  function countSyllables(word) {
+    const clean = word.toLowerCase().replace(/[^a-z]/g, '');
+    if (!clean) return 1;
+    // Treat non-initial 'y' as a vowel (e.g. "history", "jeopardy")
+    const adjusted = clean[0] + clean.slice(1).replace(/y/g, 'i');
+    let count = (adjusted.match(/[aeiou]+/g) || []).length;
+    // Silent terminal 'e' (e.g. "make", "theme")
+    if (clean.endsWith('e') && clean.length > 2) count = Math.max(1, count - 1);
+    return Math.max(1, count);
+  }
+
+  function clueToSyllableData(text) {
+    const words = text.split(/\s+/);
+    const result = [];
+    words.forEach(word => {
+      const sylCount = countSyllables(word);
+      const charsPerSyl = Math.ceil(word.length / sylCount);
+      for (let i = 0; i < sylCount; i++) {
+        const start = i * charsPerSyl;
+        const chunk = word.slice(start, Math.min(start + charsPerSyl, word.length));
+        if (!chunk) continue;
+        result.push({ text: chunk, ms: MS_PER_SYL, wordStart: i === 0 });
+      }
+    });
+    return result;
+  }
+
+  function pickRandomClue() {
+    const clues = window.CLUES;
+    if (!clues || clues.length === 0) return null;
+    const raw = clues[Math.floor(Math.random() * clues.length)];
+    return {
+      category: raw.category,
+      text: raw.clue,
+      answer: raw.answer,
+      syllables: clueToSyllableData(raw.clue),
+    };
+  }
+
+  // --- Stats ---
+
+  function fmtMs(n) { return Math.round(n) + ' ms'; }
+
+  function updateStats(lastMs) {
+    history.push(lastMs);
+    statLast.textContent = fmtMs(lastMs);
+    statLast.classList.remove('dim');
+    if (best == null || lastMs < best) best = lastMs;
+    statBest.textContent = fmtMs(best);
+    statBest.classList.remove('dim');
+    if (history.length >= 5) {
+      const last5 = history.slice(-5);
+      const avg = last5.reduce((a, b) => a + b, 0) / 5;
+      statAvg.textContent = fmtMs(avg);
+      statAvg.classList.remove('dim');
+    }
+  }
 
   function setLight(cls, html) {
     lightEl.className = 'light' + (cls ? ' ' + cls : '');
     lightEl.innerHTML = html;
   }
 
-  function fmtMs(n) { return Math.round(n) + ' ms'; }
-
-  function updateStats(lastMs) {
-    if (lastMs != null) {
-      history.push(lastMs);
-      statLast.textContent = fmtMs(lastMs);
-      statLast.classList.remove('dim');
-      if (best == null || lastMs < best) best = lastMs;
-      statBest.textContent = fmtMs(best);
-      statBest.classList.remove('dim');
-      if (history.length >= 5) {
-        const last5 = history.slice(-5);
-        const avg = last5.reduce((a, b) => a + b, 0) / 5;
-        statAvg.textContent = fmtMs(avg);
-        statAvg.classList.remove('dim');
-      }
-    }
-  }
+  // --- Rendering ---
 
   function renderClue(clue) {
     clueText.innerHTML = '';
@@ -289,6 +387,8 @@
     return { x: Math.max(0, targets[0].x - 60), y: targets[0].y };
   }
 
+  // --- Animation ---
+
   function tickBall(now) {
     if (state !== STATE.READING) return;
     if (segmentIndex >= targets.length) return;
@@ -310,7 +410,6 @@
       sylSpans[segmentIndex].classList.add('hit');
       segmentIndex++;
       if (segmentIndex >= targets.length) {
-        // Ball landed on the final syllable -> ARMED -> GO after random gap
         state = STATE.ARMED;
         const delay = 100 + Math.random() * 200;
         armedTimer = setTimeout(() => {
@@ -329,30 +428,53 @@
   function endRoundCleanup() {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
     if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
+    if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
     ballEl.classList.remove('active');
   }
 
-  function startRound() {
-    if (state !== STATE.IDLE && state !== STATE.RESULT) return;
-    currentClue = TEST_CLUE;
+  // --- Game flow ---
+
+  function beginReading() {
+    state = STATE.READING;
     renderClue(currentClue);
     clearHits();
     cluePanel.classList.remove('hidden');
     setLight('', '');
 
-    // One frame for layout, then measure and start
     requestAnimationFrame(() => {
       measureTargets();
       const sp = ballStartPos();
       ballEl.style.left = sp.x + 'px';
       ballEl.style.top = sp.y + 'px';
       ballEl.classList.add('active');
-
       segmentIndex = 0;
       segmentStart = performance.now();
-      state = STATE.READING;
       rafId = requestAnimationFrame(tickBall);
     });
+  }
+
+  function startRound() {
+    if (state !== STATE.IDLE && state !== STATE.RESULT) return;
+
+    currentClue = pickRandomClue();
+    if (!currentClue) {
+      setLight('', 'No clues loaded.<br><span style="font-size:0.6em">Check clues.js</span>');
+      return;
+    }
+
+    endRoundCleanup();
+    cluePanel.classList.add('hidden');
+    answerArea.classList.add('hidden');
+    answerRevealed.classList.add('hidden');
+    showAnswerBtn.style.display = '';
+
+    state = STATE.CATEGORY;
+    setLight('category', `<div class="category-label">Category</div>${currentClue.category}`);
+
+    categoryTimer = setTimeout(() => {
+      if (state !== STATE.CATEGORY) return;
+      beginReading();
+    }, CATEGORY_DISPLAY_MS);
   }
 
   function handlePress() {
@@ -360,12 +482,20 @@
       startRound();
       return;
     }
+    if (state === STATE.CATEGORY) {
+      // Skip the countdown and go straight to reading
+      if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
+      beginReading();
+      return;
+    }
     if (state === STATE.READING || state === STATE.ARMED) {
       endRoundCleanup();
       state = STATE.PENALTY;
       cluePanel.classList.add('hidden');
+      answerArea.classList.add('hidden');
       setLight('early', 'Too early!<br><span style="font-size:0.6em;opacity:0.85">1s penalty</span>');
       setTimeout(() => {
+        if (state !== STATE.PENALTY) return;
         state = STATE.IDLE;
         setLight('', 'Press the buzzer to start');
       }, 1000);
@@ -375,23 +505,39 @@
       const ms = performance.now() - goAt;
       state = STATE.RESULT;
       endRoundCleanup();
-      cluePanel.classList.add('hidden');
-      setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press again to retry</div>`);
+      clueCount++;
       updateStats(ms);
+
+      const isMilestone = clueCount % 5 === 0;
+      if (isMilestone) {
+        const last5 = history.slice(-5);
+        const avg = last5.reduce((a, b) => a + b, 0) / 5;
+        setLight('result', `
+          <div class="big">${Math.round(ms)}</div>
+          <div class="sub">ms</div>
+          <div class="milestone">5-clue avg &middot; ${Math.round(avg)} ms</div>
+          <div class="sub" style="margin-top:2px">press for next clue</div>
+        `);
+      } else {
+        setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press for next clue</div>`);
+      }
+
+      answerRevealed.textContent = currentClue.answer;
+      answerArea.classList.remove('hidden');
       return;
     }
     // PENALTY: ignore
   }
 
-  // Recompute syllable positions if the window resizes mid-read.
-  window.addEventListener('resize', () => {
-    if (state === STATE.READING || state === STATE.ARMED) {
-      measureTargets();
-    }
+  showAnswerBtn.addEventListener('click', () => {
+    showAnswerBtn.style.display = 'none';
+    answerRevealed.classList.remove('hidden');
   });
 
-  // Keyboard handler — accepts any key (covers buzzers that enumerate as a keyboard).
-  // Ignores modifier-key combos so browser shortcuts still work.
+  window.addEventListener('resize', () => {
+    if (state === STATE.READING || state === STATE.ARMED) measureTargets();
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -400,7 +546,7 @@
   });
 
   // Gamepad polling
-  const buttonState = new Map(); // gamepad index -> array of prev pressed booleans
+  const buttonState = new Map();
   function pollGamepads() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let anyConnected = false;
@@ -413,9 +559,7 @@
       for (let i = 0; i < pad.buttons.length; i++) {
         const pressed = pad.buttons[i].pressed;
         const was = prev[i] || false;
-        if (pressed && !was) {
-          handlePress();
-        }
+        if (pressed && !was) handlePress();
         prev[i] = pressed;
       }
       buttonState.set(pad.index, prev);
@@ -431,7 +575,7 @@
   }
   function truncate(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
-  window.addEventListener('gamepadconnected', () => { /* polling handles UI */ });
+  window.addEventListener('gamepadconnected', () => {});
   window.addEventListener('gamepaddisconnected', (e) => { buttonState.delete(e.gamepad.index); });
 
   requestAnimationFrame(pollGamepads);
