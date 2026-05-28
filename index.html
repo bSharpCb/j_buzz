@@ -132,6 +132,69 @@
   .stat .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat .value.dim { color: var(--muted); }
 
+  .speed-row {
+    width: min(60vmin, 360px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .speed-row .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .speed-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .speed-end {
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+    width: 28px;
+  }
+  .speed-end:last-child { text-align: right; }
+  input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    border-radius: 2px;
+    background: #2e3038;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--fg);
+    cursor: pointer;
+    transition: background 150ms;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover {
+    background: var(--blue);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: none;
+    border-radius: 50%;
+    background: var(--fg);
+    cursor: pointer;
+  }
+  #speed-value {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
   .answer-area {
     width: min(60vmin, 360px);
     display: flex;
@@ -234,6 +297,15 @@
       <div class="stat"><div class="label">Best</div><div id="stat-best" class="value dim">—</div></div>
       <div class="stat"><div class="label">Avg (last 5)</div><div id="stat-avg" class="value dim">—</div></div>
     </div>
+    <div class="speed-row">
+      <div class="label">Clue Speed</div>
+      <div class="speed-control">
+        <span class="speed-end">Fast</span>
+        <input type="range" id="speed-slider" min="60" max="320" step="10" value="160">
+        <span class="speed-end">Slow</span>
+      </div>
+      <div id="speed-value"></div>
+    </div>
   </main>
 
   <footer>
@@ -255,6 +327,8 @@
   const answerArea = document.getElementById('answer-area');
   const showAnswerBtn = document.getElementById('show-answer-btn');
   const answerRevealed = document.getElementById('answer-revealed');
+  const speedSlider = document.getElementById('speed-slider');
+  const speedValue = document.getElementById('speed-value');
 
   const STATE = {
     IDLE: 'idle',
@@ -282,8 +356,30 @@
 
   const BOUNCE_HEIGHT = 28;
   const BALL_REST_OFFSET = 4;
-  const MS_PER_SYL = 220;
   const CATEGORY_DISPLAY_MS = 3000;
+  let msPerSyl = 160; // default; updated by slider
+
+  // --- Speed control ---
+
+  function speedDescription(ms) {
+    if (ms <= 80)  return 'Maximum';
+    if (ms <= 120) return 'Very fast';
+    if (ms <= 170) return 'Fast';
+    if (ms <= 220) return 'Normal';
+    if (ms <= 270) return 'Slow';
+    return 'Very slow';
+  }
+
+  function updateSpeedLabel() {
+    speedValue.textContent = speedDescription(msPerSyl);
+  }
+
+  speedSlider.addEventListener('input', () => {
+    msPerSyl = parseInt(speedSlider.value, 10);
+    updateSpeedLabel();
+  });
+
+  updateSpeedLabel();
 
   // --- Clue selection ---
 
@@ -308,7 +404,7 @@
         const start = i * charsPerSyl;
         const chunk = word.slice(start, Math.min(start + charsPerSyl, word.length));
         if (!chunk) continue;
-        result.push({ text: chunk, ms: MS_PER_SYL, wordStart: i === 0 });
+        result.push({ text: chunk, wordStart: i === 0 });
       }
     });
     return result;
@@ -393,9 +489,8 @@
     if (state !== STATE.READING) return;
     if (segmentIndex >= targets.length) return;
 
-    const duration = currentClue.syllables[segmentIndex].ms;
     const elapsed = now - segmentStart;
-    const t = Math.min(1, elapsed / duration);
+    const t = Math.min(1, elapsed / msPerSyl);
 
     const start = segmentIndex === 0 ? ballStartPos() : targets[segmentIndex - 1];
     const end = targets[segmentIndex];
@@ -483,7 +578,6 @@
       return;
     }
     if (state === STATE.CATEGORY) {
-      // Skip the countdown and go straight to reading
       if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
       beginReading();
       return;
