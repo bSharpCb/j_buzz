@@ -573,8 +573,16 @@
   }
 
   function handlePress() {
-    if (state === STATE.IDLE || state === STATE.RESULT) {
+    if (state === STATE.IDLE) {
       startRound();
+      return;
+    }
+    if (state === STATE.RESULT) {
+      if (answerRevealed.classList.contains('hidden')) {
+        revealAnswer();
+      } else {
+        startRound();
+      }
       return;
     }
     if (state === STATE.CATEGORY) {
@@ -585,13 +593,15 @@
     if (state === STATE.READING || state === STATE.ARMED) {
       endRoundCleanup();
       state = STATE.PENALTY;
-      cluePanel.classList.add('hidden');
-      answerArea.classList.add('hidden');
       setLight('early', 'Too early!<br><span style="font-size:0.6em;opacity:0.85">1s penalty</span>');
       setTimeout(() => {
         if (state !== STATE.PENALTY) return;
-        state = STATE.IDLE;
-        setLight('', 'Press the buzzer to start');
+        state = STATE.RESULT;
+        setLight('result', '<div class="sub">press to reveal answer</div>');
+        answerRevealed.textContent = currentClue.answer;
+        answerRevealed.classList.add('hidden');
+        showAnswerBtn.style.display = '';
+        answerArea.classList.remove('hidden');
       }, 1000);
       return;
     }
@@ -610,10 +620,10 @@
           <div class="big">${Math.round(ms)}</div>
           <div class="sub">ms</div>
           <div class="milestone">5-clue avg &middot; ${Math.round(avg)} ms</div>
-          <div class="sub" style="margin-top:2px">press for next clue</div>
+          <div class="sub" style="margin-top:2px">press to reveal answer</div>
         `);
       } else {
-        setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press for next clue</div>`);
+        setLight('result', `<div class="big">${Math.round(ms)}</div><div class="sub">ms &middot; press to reveal answer</div>`);
       }
 
       answerRevealed.textContent = currentClue.answer;
@@ -623,9 +633,16 @@
     // PENALTY: ignore
   }
 
-  showAnswerBtn.addEventListener('click', () => {
+  function revealAnswer() {
     showAnswerBtn.style.display = 'none';
     answerRevealed.classList.remove('hidden');
+    // Update the hint text in the light so the user knows what to do next
+    const subs = lightEl.querySelectorAll('.sub');
+    if (subs.length) subs[subs.length - 1].textContent = 'press for next clue';
+  }
+
+  showAnswerBtn.addEventListener('click', () => {
+    revealAnswer();
   });
 
   window.addEventListener('resize', () => {
