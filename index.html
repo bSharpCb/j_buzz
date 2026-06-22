@@ -53,6 +53,39 @@
     padding: 24px;
   }
 
+  /* Mode toggle */
+  .mode-toggle {
+    display: flex;
+    background: var(--panel);
+    border: 1px solid #222;
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .mode-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-radius: 7px;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 150ms, color 150ms;
+    white-space: nowrap;
+  }
+  .mode-btn:hover:not(:disabled) { color: var(--fg); }
+  .mode-btn.active {
+    background: var(--blue);
+    color: #fff;
+  }
+  .mode-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  /* Light */
   .light {
     width: min(60vmin, 360px);
     height: min(60vmin, 360px);
@@ -112,6 +145,7 @@
     margin-top: 4px;
   }
 
+  /* Stats */
   .stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(110px, 1fr));
@@ -132,6 +166,7 @@
   .stat .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat .value.dim { color: var(--muted); }
 
+  /* Speed control (text mode only) */
   .speed-row {
     width: min(60vmin, 360px);
     display: flex;
@@ -177,16 +212,11 @@
     cursor: pointer;
     transition: background 150ms;
   }
-  input[type="range"]::-webkit-slider-thumb:hover {
-    background: var(--blue);
-  }
+  input[type="range"]::-webkit-slider-thumb:hover { background: var(--blue); }
   input[type="range"]::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border: none;
-    border-radius: 50%;
-    background: var(--fg);
-    cursor: pointer;
+    width: 16px; height: 16px;
+    border: none; border-radius: 50%;
+    background: var(--fg); cursor: pointer;
   }
   #speed-value {
     font-size: 11px;
@@ -195,6 +225,7 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Answer area */
   .answer-area {
     width: min(60vmin, 360px);
     display: flex;
@@ -203,7 +234,6 @@
     gap: 10px;
   }
   .answer-area.hidden { display: none; }
-
   .show-answer-btn {
     width: 100%;
     background: transparent;
@@ -219,11 +249,7 @@
     transition: color 150ms, border-color 150ms;
     font-family: inherit;
   }
-  .show-answer-btn:hover {
-    color: var(--fg);
-    border-color: #555;
-  }
-
+  .show-answer-btn:hover { color: var(--fg); border-color: #555; }
   .answer-revealed {
     font-size: clamp(18px, 3vw, 22px);
     font-weight: 700;
@@ -232,6 +258,41 @@
     letter-spacing: 0.3px;
   }
   .answer-revealed.hidden { display: none; }
+
+  /* Clue text panel (text mode) */
+  .clue-panel {
+    position: relative;
+    width: min(80vmin, 700px);
+    min-height: 140px;
+    padding: 64px 24px 16px;
+    font-size: clamp(18px, 2.6vw, 26px);
+    line-height: 1.6;
+    text-align: center;
+    color: var(--fg);
+  }
+  .clue-panel.hidden { visibility: hidden; }
+  .syl { display: inline-block; transition: color 140ms ease; }
+  .syl.hit { color: var(--blue); }
+  .ball {
+    position: absolute;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 14px rgba(255,255,255,0.55);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    display: none;
+    will-change: left, top;
+  }
+  .ball.active { display: block; }
+
+  /* Video player (video mode) */
+  #clue-video {
+    width: min(80vmin, 700px);
+    border-radius: 8px;
+    background: #000;
+    display: none;
+  }
 
   footer {
     padding: 14px 20px;
@@ -245,35 +306,6 @@
     border-radius: 4px; padding: 1px 6px; font-size: 11px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-
-  .clue-panel {
-    position: relative;
-    width: min(80vmin, 700px);
-    min-height: 140px;
-    padding: 64px 24px 16px;
-    font-size: clamp(18px, 2.6vw, 26px);
-    line-height: 1.6;
-    text-align: center;
-    color: var(--fg);
-  }
-  .clue-panel.hidden { visibility: hidden; }
-  .syl {
-    display: inline-block;
-    transition: color 140ms ease;
-  }
-  .syl.hit { color: var(--blue); }
-  .ball {
-    position: absolute;
-    width: 16px; height: 16px;
-    border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 0 14px rgba(255, 255, 255, 0.55);
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    display: none;
-    will-change: left, top;
-  }
-  .ball.active { display: block; }
 </style>
 </head>
 <body>
@@ -283,21 +315,34 @@
   </header>
 
   <main>
+    <div class="mode-toggle">
+      <button class="mode-btn active" data-mode="text">Read myself</button>
+      <button class="mode-btn" data-mode="video" id="video-mode-btn">Have Ken/Alex read</button>
+    </div>
+
+    <!-- Text mode clue panel -->
     <div id="clue" class="clue-panel hidden">
       <div id="ball" class="ball"></div>
       <div id="clue-text"></div>
     </div>
+
+    <!-- Video mode player -->
+    <video id="clue-video" playsinline></video>
+
     <div id="light" class="light">Press the buzzer to start</div>
+
     <div id="answer-area" class="answer-area hidden">
       <button id="show-answer-btn" class="show-answer-btn">Show Answer</button>
       <div id="answer-revealed" class="answer-revealed hidden"></div>
     </div>
+
     <div class="stats">
       <div class="stat"><div class="label">Last</div><div id="stat-last" class="value dim">—</div></div>
       <div class="stat"><div class="label">Best</div><div id="stat-best" class="value dim">—</div></div>
       <div class="stat"><div class="label">Avg (last 5)</div><div id="stat-avg" class="value dim">—</div></div>
     </div>
-    <div class="speed-row">
+
+    <div class="speed-row" id="speed-row">
       <div class="label">Clue Speed</div>
       <div class="speed-control">
         <span class="speed-end">Fast</span>
@@ -313,53 +358,88 @@
   </footer>
 
 <script src="clues.js"></script>
+<script src="video_clues.js" onerror="window.VIDEO_CLUES=[]"></script>
 <script>
 (() => {
-  const lightEl = document.getElementById('light');
-  const statLast = document.getElementById('stat-last');
-  const statBest = document.getElementById('stat-best');
-  const statAvg = document.getElementById('stat-avg');
-  const connEl = document.getElementById('conn');
-  const connText = document.getElementById('conn-text');
-  const cluePanel = document.getElementById('clue');
-  const clueText = document.getElementById('clue-text');
-  const ballEl = document.getElementById('ball');
-  const answerArea = document.getElementById('answer-area');
+  const lightEl       = document.getElementById('light');
+  const statLast      = document.getElementById('stat-last');
+  const statBest      = document.getElementById('stat-best');
+  const statAvg       = document.getElementById('stat-avg');
+  const connEl        = document.getElementById('conn');
+  const connText      = document.getElementById('conn-text');
+  const cluePanel     = document.getElementById('clue');
+  const clueText      = document.getElementById('clue-text');
+  const ballEl        = document.getElementById('ball');
+  const videoEl       = document.getElementById('clue-video');
+  const answerArea    = document.getElementById('answer-area');
   const showAnswerBtn = document.getElementById('show-answer-btn');
   const answerRevealed = document.getElementById('answer-revealed');
-  const speedSlider = document.getElementById('speed-slider');
-  const speedValue = document.getElementById('speed-value');
+  const speedSlider   = document.getElementById('speed-slider');
+  const speedValueEl  = document.getElementById('speed-value');
+  const speedRow      = document.getElementById('speed-row');
+  const videoModeBtn  = document.getElementById('video-mode-btn');
+  const modeBtns      = document.querySelectorAll('.mode-btn');
 
+  // ── State ──────────────────────────────────────────────────────────────────
   const STATE = {
-    IDLE: 'idle',
-    CATEGORY: 'category',
-    READING: 'reading',
-    ARMED: 'armed',
-    GO: 'go',
-    RESULT: 'result',
-    PENALTY: 'penalty',
+    IDLE: 'idle', CATEGORY: 'category', READING: 'reading',
+    ARMED: 'armed', GO: 'go', RESULT: 'result', PENALTY: 'penalty',
   };
   let state = STATE.IDLE;
+  let currentMode = 'text'; // 'text' | 'video'
   let goAt = 0;
   let best = null;
   const history = [];
   let clueCount = 0;
 
-  let currentClue = null;
-  let sylSpans = [];
-  let targets = [];
+  let currentClue  = null;
+  let sylSpans     = [];
+  let targets      = [];
   let segmentIndex = 0;
   let segmentStart = 0;
-  let rafId = null;
-  let armedTimer = null;
+  let rafId        = null;
+  let armedTimer   = null;
   let categoryTimer = null;
 
-  const BOUNCE_HEIGHT = 28;
-  const BALL_REST_OFFSET = 4;
+  const BOUNCE_HEIGHT       = 28;
+  const BALL_REST_OFFSET    = 4;
   const CATEGORY_DISPLAY_MS = 3000;
-  let msPerSyl = 160; // default; updated by slider
+  let msPerSyl = 160;
 
-  // --- Speed control ---
+  // ── Mode toggle ────────────────────────────────────────────────────────────
+
+  function hasVideoCluues() {
+    return Array.isArray(window.VIDEO_CLUES) && window.VIDEO_CLUES.length > 0;
+  }
+
+  function initModeBtn() {
+    if (!hasVideoCluues()) {
+      videoModeBtn.disabled = true;
+      videoModeBtn.title = 'Run the pipeline scripts first to generate video clues';
+    }
+  }
+
+  function setMode(mode) {
+    if (mode === currentMode) return;
+    if (mode === 'video' && !hasVideoCluues()) return;
+    endRoundCleanup();
+    state = STATE.IDLE;
+    currentMode = mode;
+    modeBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+    speedRow.style.display = mode === 'video' ? 'none' : '';
+    setLight('', 'Press the buzzer to start');
+    cluePanel.classList.add('hidden');
+    videoEl.style.display = 'none';
+    answerArea.classList.add('hidden');
+  }
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  });
+
+  initModeBtn();
+
+  // ── Speed control (text mode only) ────────────────────────────────────────
 
   function speedDescription(ms) {
     if (ms <= 80)  return 'Maximum';
@@ -370,59 +450,56 @@
     return 'Very slow';
   }
 
-  function updateSpeedLabel() {
-    speedValue.textContent = speedDescription(msPerSyl);
-  }
-
   speedSlider.addEventListener('input', () => {
     msPerSyl = parseInt(speedSlider.value, 10);
-    updateSpeedLabel();
+    speedValueEl.textContent = speedDescription(msPerSyl);
   });
+  speedValueEl.textContent = speedDescription(msPerSyl);
 
-  updateSpeedLabel();
-
-  // --- Clue selection ---
+  // ── Clue selection ─────────────────────────────────────────────────────────
 
   function countSyllables(word) {
     const clean = word.toLowerCase().replace(/[^a-z]/g, '');
     if (!clean) return 1;
-    // Treat non-initial 'y' as a vowel (e.g. "history", "jeopardy")
     const adjusted = clean[0] + clean.slice(1).replace(/y/g, 'i');
     let count = (adjusted.match(/[aeiou]+/g) || []).length;
-    // Silent terminal 'e' (e.g. "make", "theme")
     if (clean.endsWith('e') && clean.length > 2) count = Math.max(1, count - 1);
     return Math.max(1, count);
   }
 
   function clueToSyllableData(text) {
-    const words = text.split(/\s+/);
     const result = [];
-    words.forEach(word => {
+    text.split(/\s+/).forEach(word => {
       const sylCount = countSyllables(word);
       const charsPerSyl = Math.ceil(word.length / sylCount);
       for (let i = 0; i < sylCount; i++) {
-        const start = i * charsPerSyl;
-        const chunk = word.slice(start, Math.min(start + charsPerSyl, word.length));
-        if (!chunk) continue;
-        result.push({ text: chunk, wordStart: i === 0 });
+        const chunk = word.slice(i * charsPerSyl, Math.min((i + 1) * charsPerSyl, word.length));
+        if (chunk) result.push({ text: chunk, wordStart: i === 0 });
       }
     });
     return result;
   }
 
   function pickRandomClue() {
-    const clues = window.CLUES;
-    if (!clues || clues.length === 0) return null;
-    const raw = clues[Math.floor(Math.random() * clues.length)];
+    if (currentMode === 'video') {
+      const pool = window.VIDEO_CLUES;
+      if (!pool || !pool.length) return null;
+      const raw = pool[Math.floor(Math.random() * pool.length)];
+      // video clues already have the right shape
+      return raw;
+    }
+    const pool = window.CLUES;
+    if (!pool || !pool.length) return null;
+    const raw = pool[Math.floor(Math.random() * pool.length)];
     return {
       category: raw.category,
-      text: raw.clue,
+      clue: raw.clue,
       answer: raw.answer,
       syllables: clueToSyllableData(raw.clue),
     };
   }
 
-  // --- Stats ---
+  // ── Stats ──────────────────────────────────────────────────────────────────
 
   function fmtMs(n) { return Math.round(n) + ' ms'; }
 
@@ -435,8 +512,7 @@
     statBest.classList.remove('dim');
     if (history.length >= 5) {
       const last5 = history.slice(-5);
-      const avg = last5.reduce((a, b) => a + b, 0) / 5;
-      statAvg.textContent = fmtMs(avg);
+      statAvg.textContent = fmtMs(last5.reduce((a, b) => a + b, 0) / 5);
       statAvg.classList.remove('dim');
     }
   }
@@ -446,15 +522,13 @@
     lightEl.innerHTML = html;
   }
 
-  // --- Rendering ---
+  // ── Text-mode rendering ────────────────────────────────────────────────────
 
   function renderClue(clue) {
     clueText.innerHTML = '';
     sylSpans = [];
     clue.syllables.forEach((syl, i) => {
-      if (i > 0 && syl.wordStart) {
-        clueText.appendChild(document.createTextNode(' '));
-      }
+      if (i > 0 && syl.wordStart) clueText.appendChild(document.createTextNode(' '));
       const span = document.createElement('span');
       span.className = 'syl';
       span.textContent = syl.text;
@@ -464,55 +538,38 @@
   }
 
   function measureTargets() {
-    const panelRect = cluePanel.getBoundingClientRect();
-    targets = sylSpans.map(span => {
-      const r = span.getBoundingClientRect();
-      return {
-        x: r.left + r.width / 2 - panelRect.left,
-        y: r.top - panelRect.top - BALL_REST_OFFSET,
-      };
+    const r0 = cluePanel.getBoundingClientRect();
+    targets = sylSpans.map(s => {
+      const r = s.getBoundingClientRect();
+      return { x: r.left + r.width / 2 - r0.left, y: r.top - r0.top - BALL_REST_OFFSET };
     });
   }
 
-  function clearHits() {
-    sylSpans.forEach(s => s.classList.remove('hit'));
-  }
+  function clearHits() { sylSpans.forEach(s => s.classList.remove('hit')); }
 
   function ballStartPos() {
-    if (targets.length === 0) return { x: 0, y: 0 };
+    if (!targets.length) return { x: 0, y: 0 };
     return { x: Math.max(0, targets[0].x - 60), y: targets[0].y };
   }
 
-  // --- Animation ---
+  // ── Ball animation ─────────────────────────────────────────────────────────
 
   function tickBall(now) {
     if (state !== STATE.READING) return;
     if (segmentIndex >= targets.length) return;
 
-    const elapsed = now - segmentStart;
-    const t = Math.min(1, elapsed / msPerSyl);
-
+    const t = Math.min(1, (now - segmentStart) / msPerSyl);
     const start = segmentIndex === 0 ? ballStartPos() : targets[segmentIndex - 1];
     const end = targets[segmentIndex];
 
-    const x = start.x + (end.x - start.x) * t;
-    const y = end.y - BOUNCE_HEIGHT * Math.sin(Math.PI * t);
-
-    ballEl.style.left = x + 'px';
-    ballEl.style.top = y + 'px';
+    ballEl.style.left = (start.x + (end.x - start.x) * t) + 'px';
+    ballEl.style.top  = (end.y - BOUNCE_HEIGHT * Math.sin(Math.PI * t)) + 'px';
 
     if (t >= 1) {
       sylSpans[segmentIndex].classList.add('hit');
       segmentIndex++;
       if (segmentIndex >= targets.length) {
-        state = STATE.ARMED;
-        const delay = 100 + Math.random() * 200;
-        armedTimer = setTimeout(() => {
-          if (state !== STATE.ARMED) return;
-          state = STATE.GO;
-          goAt = performance.now();
-          setLight('go', 'PRESS!');
-        }, delay);
+        armForGo();
         return;
       }
       segmentStart = now;
@@ -520,17 +577,60 @@
     rafId = requestAnimationFrame(tickBall);
   }
 
-  function endRoundCleanup() {
-    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-    if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
-    if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
-    ballEl.classList.remove('active');
+  // ── Shared: armed → GO ────────────────────────────────────────────────────
+
+  function armForGo() {
+    state = STATE.ARMED;
+    armedTimer = setTimeout(() => {
+      if (state !== STATE.ARMED) return;
+      state = STATE.GO;
+      goAt = performance.now();
+      setLight('go', 'PRESS!');
+    }, 100 + Math.random() * 200);
   }
 
-  // --- Game flow ---
+  // ── Cleanup ────────────────────────────────────────────────────────────────
+
+  function endRoundCleanup() {
+    if (rafId)         { cancelAnimationFrame(rafId); rafId = null; }
+    if (armedTimer)    { clearTimeout(armedTimer); armedTimer = null; }
+    if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
+    ballEl.classList.remove('active');
+    // Video cleanup
+    videoEl.onended = null;
+    if (!videoEl.paused) videoEl.pause();
+    videoEl.style.display = 'none';
+  }
+
+  // ── Game flow ──────────────────────────────────────────────────────────────
 
   function beginReading() {
     state = STATE.READING;
+
+    if (currentMode === 'video') {
+      cluePanel.classList.add('hidden');
+      videoEl.src = currentClue.clip;
+      videoEl.style.display = 'block';
+      videoEl.currentTime = 0;
+      videoEl.onended = () => {
+        if (state !== STATE.READING) return;
+        armForGo();
+      };
+      videoEl.play().catch(() => {
+        // Autoplay blocked — wait for user interaction
+        setLight('', 'Click here to start video');
+        lightEl.style.cursor = 'pointer';
+        lightEl.onclick = () => {
+          lightEl.onclick = null;
+          lightEl.style.cursor = '';
+          setLight('', '');
+          videoEl.play();
+        };
+      });
+      return;
+    }
+
+    // Text mode
     renderClue(currentClue);
     clearHits();
     cluePanel.classList.remove('hidden');
@@ -540,10 +640,10 @@
       measureTargets();
       const sp = ballStartPos();
       ballEl.style.left = sp.x + 'px';
-      ballEl.style.top = sp.y + 'px';
+      ballEl.style.top  = sp.y + 'px';
       ballEl.classList.add('active');
-      segmentIndex = 0;
-      segmentStart = performance.now();
+      segmentIndex  = 0;
+      segmentStart  = performance.now();
       rafId = requestAnimationFrame(tickBall);
     });
   }
@@ -553,7 +653,10 @@
 
     currentClue = pickRandomClue();
     if (!currentClue) {
-      setLight('', 'No clues loaded.<br><span style="font-size:0.6em">Check clues.js</span>');
+      const msg = currentMode === 'video'
+        ? 'No video clues.<br><span style="font-size:0.6em">Run the pipeline first</span>'
+        : 'No clues loaded.<br><span style="font-size:0.6em">Check clues.js</span>';
+      setLight('', msg);
       return;
     }
 
@@ -572,24 +675,34 @@
     }, CATEGORY_DISPLAY_MS);
   }
 
+  // ── Answer reveal ──────────────────────────────────────────────────────────
+
+  function revealAnswer() {
+    showAnswerBtn.style.display = 'none';
+    answerRevealed.classList.remove('hidden');
+    const subs = lightEl.querySelectorAll('.sub');
+    if (subs.length) subs[subs.length - 1].textContent = 'press for next clue';
+  }
+
+  showAnswerBtn.addEventListener('click', revealAnswer);
+
+  // ── Input handling ─────────────────────────────────────────────────────────
+
   function handlePress() {
-    if (state === STATE.IDLE) {
-      startRound();
-      return;
-    }
+    if (state === STATE.IDLE) { startRound(); return; }
+
     if (state === STATE.RESULT) {
-      if (answerRevealed.classList.contains('hidden')) {
-        revealAnswer();
-      } else {
-        startRound();
-      }
+      if (answerRevealed.classList.contains('hidden')) revealAnswer();
+      else startRound();
       return;
     }
+
     if (state === STATE.CATEGORY) {
       if (categoryTimer) { clearTimeout(categoryTimer); categoryTimer = null; }
       beginReading();
       return;
     }
+
     if (state === STATE.READING || state === STATE.ARMED) {
       endRoundCleanup();
       state = STATE.PENALTY;
@@ -598,6 +711,11 @@
         if (state !== STATE.PENALTY) return;
         state = STATE.RESULT;
         setLight('result', '<div class="sub">press to reveal answer</div>');
+        // In video mode, show the clue text so the user can review it
+        if (currentMode === 'video') {
+          clueText.textContent = currentClue.clue;
+          cluePanel.classList.remove('hidden');
+        }
         answerRevealed.textContent = currentClue.answer;
         answerRevealed.classList.add('hidden');
         showAnswerBtn.style.display = '';
@@ -605,6 +723,7 @@
       }, 1000);
       return;
     }
+
     if (state === STATE.GO) {
       const ms = performance.now() - goAt;
       state = STATE.RESULT;
@@ -612,10 +731,15 @@
       clueCount++;
       updateStats(ms);
 
+      // In video mode, show the clue text for review
+      if (currentMode === 'video') {
+        clueText.textContent = currentClue.clue;
+        cluePanel.classList.remove('hidden');
+      }
+
       const isMilestone = clueCount % 5 === 0;
       if (isMilestone) {
-        const last5 = history.slice(-5);
-        const avg = last5.reduce((a, b) => a + b, 0) / 5;
+        const avg = history.slice(-5).reduce((a, b) => a + b, 0) / 5;
         setLight('result', `
           <div class="big">${Math.round(ms)}</div>
           <div class="sub">ms</div>
@@ -633,25 +757,12 @@
     // PENALTY: ignore
   }
 
-  function revealAnswer() {
-    showAnswerBtn.style.display = 'none';
-    answerRevealed.classList.remove('hidden');
-    // Update the hint text in the light so the user knows what to do next
-    const subs = lightEl.querySelectorAll('.sub');
-    if (subs.length) subs[subs.length - 1].textContent = 'press for next clue';
-  }
-
-  showAnswerBtn.addEventListener('click', () => {
-    revealAnswer();
-  });
-
   window.addEventListener('resize', () => {
-    if (state === STATE.READING || state === STATE.ARMED) measureTargets();
+    if (state === STATE.READING && currentMode === 'text') measureTargets();
   });
 
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+  window.addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     handlePress();
   });
@@ -660,8 +771,7 @@
   const buttonState = new Map();
   function pollGamepads() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let anyConnected = false;
-    let connectedName = '';
+    let anyConnected = false, connectedName = '';
     for (const pad of pads) {
       if (!pad) continue;
       anyConnected = true;
@@ -669,26 +779,20 @@
       const prev = buttonState.get(pad.index) || [];
       for (let i = 0; i < pad.buttons.length; i++) {
         const pressed = pad.buttons[i].pressed;
-        const was = prev[i] || false;
-        if (pressed && !was) handlePress();
+        if (pressed && !prev[i]) handlePress();
         prev[i] = pressed;
       }
       buttonState.set(pad.index, prev);
     }
-    if (anyConnected) {
-      connEl.classList.add('connected');
-      connText.textContent = connectedName ? truncate(connectedName, 50) : 'Gamepad connected';
-    } else {
-      connEl.classList.remove('connected');
-      connText.textContent = 'No gamepad detected — press a button to wake it';
-    }
+    connEl.classList.toggle('connected', anyConnected);
+    connText.textContent = anyConnected
+      ? (connectedName ? truncate(connectedName, 50) : 'Gamepad connected')
+      : 'No gamepad detected — press a button to wake it';
     requestAnimationFrame(pollGamepads);
   }
   function truncate(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
-  window.addEventListener('gamepadconnected', () => {});
-  window.addEventListener('gamepaddisconnected', (e) => { buttonState.delete(e.gamepad.index); });
-
+  window.addEventListener('gamepaddisconnected', e => { buttonState.delete(e.gamepad.index); });
   requestAnimationFrame(pollGamepads);
 })();
 </script>
