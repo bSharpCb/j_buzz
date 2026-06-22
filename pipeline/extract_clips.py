@@ -22,11 +22,24 @@ import re
 import subprocess
 import argparse
 from pathlib import Path
+from typing import Optional
 
 RAW_DIR = Path(__file__).parent / "raw"
+PROCESSED_DIR = Path(__file__).parent / "processed"
 TRANSCRIPT_DIR = Path(__file__).parent / "transcripts"
 CLUES_DIR = Path(__file__).parent / "game_clues"
 CLIPS_DIR = Path(__file__).parent.parent / "clips"
+
+
+def find_episode(archive_id: str) -> Optional[Path]:
+    for candidate in [
+        PROCESSED_DIR / f"{archive_id}.mp4",
+        RAW_DIR / f"{archive_id}.mp4",
+        RAW_DIR / f"{archive_id}.mpg",
+    ]:
+        if candidate.exists():
+            return candidate
+    return None
 
 # Seconds of context to include before/after the host's reading
 PAD_BEFORE = 0.8   # board reveal / camera cut before host speaks
@@ -55,9 +68,9 @@ def main():
         print(f"Run: python fetch_game_clues.py <game_id> {archive_id}")
         sys.exit(1)
 
-    episode_path = RAW_DIR / f"{archive_id}.mp4"
-    if not episode_path.exists():
-        print(f"Episode not found: {episode_path}")
+    episode_path = find_episode(archive_id)
+    if episode_path is None:
+        print(f"Episode not found in pipeline/processed/ or pipeline/raw/ for id: {archive_id}")
         sys.exit(1)
 
     with open(transcript_path) as f:
